@@ -1,6 +1,5 @@
 import Foundation
 import Network
-import Security
 import AudayLink
 import Darwin
 
@@ -14,7 +13,6 @@ func stdinObject() throws -> [String: Any] {
           let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw LinkError.message("invalid_stdin") }
     return object
 }
-let service = "ai.auday.workflow-link.experimental"
 func localPassword() throws -> String {
     // getpass has terminal/signal restoration; disallow its insecure no-TTY fallback.
     let descriptor = open("/dev/tty", O_RDWR | O_CLOEXEC)
@@ -48,23 +46,6 @@ func dialogPassword() throws -> String {
     return password
 }
 
-func saveSecret(_ password: String, profile: String) throws {
-    let key: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: profile]
-    let status = SecItemUpdate(key as CFDictionary, [kSecValueData as String: Data(password.utf8)] as CFDictionary)
-    if status == errSecItemNotFound {
-        var item = key; item[kSecValueData as String] = Data(password.utf8)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw LinkError.message("keychain_save_failed") }
-    } else if status != errSecSuccess { throw LinkError.message("keychain_save_failed") }
-}
-func readSecret(_ profile: String) throws -> String {
-    let key: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-        kSecAttrAccount as String: profile, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
-    var result: CFTypeRef?
-    guard SecItemCopyMatching(key as CFDictionary, &result) == errSecSuccess, let data = result as? Data,
-          let value = String(data: data, encoding: .utf8) else { throw LinkError.message("pair_on_local_terminal_first") }
-    return value
-}
 func endpoint(_ input: [String: Any]) throws -> NWEndpoint {
     if let name = input["service"] as? String { return .service(name: name, type: "_auday-link._tcp", domain: "local.", interface: nil) }
     guard let host = input["host"] as? String, let port = input["port"] as? UInt16, port != 0 else { throw LinkError.message("missing_endpoint") }
@@ -80,7 +61,7 @@ do {
         let input = try stdinObject()
         let password: String
         if let supplied = input["password"] as? String { password = supplied }
-        else { password = try readSecret(input["profile"] as? String ?? "default") }
+        else { password = try PairingSecrets().read(profile: input["profile"] as? String ?? "default") }
         guard let request = input["request"] as? [String: Any] else { throw LinkError.message("missing_request") }
         try emit(call(endpoint: try endpoint(input), password: password, request: request,
                       peerToPeer: input["peerToPeer"] as? Bool ?? false, timeout: input["timeout"] as? Double ?? 10))
@@ -92,7 +73,7 @@ do {
         let password = try (args.contains("--dialog") ? dialogPassword() : localPassword())
         let response = try call(endpoint: endpoint(destination), password: password, request: ["op": "status"], peerToPeer: args.contains("--peer-to-peer"))
         guard response["ok"] as? Bool == true else { throw LinkError.message("pair_failed") }
-        try saveSecret(password, profile: profile); try emit(response)
+        try PairingSecrets().save(password, profile: profile); try emit(response)
     case "discover":
         let parameters = NWParameters.tcp; parameters.includePeerToPeer = args.contains("--peer-to-peer")
         let browser = NWBrowser(for: .bonjour(type: "_auday-link._tcp", domain: "local."), using: parameters)
