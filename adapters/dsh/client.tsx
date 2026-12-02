@@ -10,6 +10,7 @@ import styles from './client.css';
 
 export const inject = ['slots', 'remote'];
 type Request = (operation: string, input?: object) => Promise<any>;
+const maxSelectedRecords = 100; // handoff accepts at most 100 records per submission.
 const labels = {
   zh: { title: 'Auday', check: '检查依赖', discover: '查找手机', pair: '连接',
     sync: '同步一次', list: '查看本机副本', preview: '预览所选', submit: '送入开图收件箱', cancel: '取消',
@@ -99,13 +100,16 @@ function AudayPage({ request, loadLocale, subscribeLocale }: { request: Request;
         setServices(result.services); setService(result.services[0] || '');
         if (!result.services.length) setMessage(t.noPhone);
       } else if (operation === 'search') {
-        setPage(result); setIds([]); setPreview(null);
+        if (result.syncedAt !== page.syncedAt) setIds([]);
+        setPage(result); setPreview(null);
         if (!result.syncedAt && !result.records.length) setMessage(t.notSynced);
       }
       else if (operation === 'preview') setPreview(result);
       else if (operation === 'import') { setMessage(t.sent); setPreview(null); setIds([]); }
       else if (operation === 'pair') { setRetryPair(false); setMessage(t.connected); }
-      else if (operation === 'sync') setMessage(t.synced);
+      else if (operation === 'sync') {
+        setPage({ records: [] }); setOffset(0); setIds([]); setPreview(null); setMessage(t.synced);
+      }
     } catch (error) { if (operation === 'pair') setRetryPair(true); setFailed(true); setMessage(errorText(error)); }
     finally { setBusy(false); }
   };
@@ -131,11 +135,11 @@ function AudayPage({ request, loadLocale, subscribeLocale }: { request: Request;
     </section>
     {(busy || message) && <p className="auday-status" role={failed ? 'alert' : 'status'} data-error={failed} data-success={!failed && !busy}>{busy ? t.busy : message}</p>}
     <section className="auday-card" aria-label={t.library}>
-      <div className="auday-row auday-between" style={{ marginTop: 0 }}><h2>{t.library}</h2><small>{t.selected}: {ids.length}</small></div>
+      <div className="auday-row auday-between" style={{ marginTop: 0 }}><h2>{t.library}</h2><small>{t.selected}: {ids.length}{ids.length === maxSelectedRecords && ` / ${maxSelectedRecords}`}</small></div>
       {page.syncedAt && <p className="auday-meta">{t.cached}: {page.syncedAt}</p>}
       {!page.records.length && <p className="auday-empty">{t.empty}</p>}
       {page.records.map((record: any) => <article key={record.id}>
-        <label><input type="checkbox" disabled={busy} checked={ids.includes(record.id)} aria-label={`${t.select}: ${record.start || record.id}`}
+        <label><input type="checkbox" disabled={busy || (ids.length >= maxSelectedRecords && !ids.includes(record.id))} checked={ids.includes(record.id)} aria-label={`${t.select}: ${record.start || record.id}`}
           onChange={e => { setPreview(null); setIds(e.target.checked ? [...ids, record.id] : ids.filter(id => id !== record.id)); }} />
           <span className="auday-meta">Auday · {[record.kind, record.start, record.state].filter(Boolean).join(' · ')}</span></label>
         <pre>{record.text}</pre>
