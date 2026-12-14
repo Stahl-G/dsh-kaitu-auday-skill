@@ -6,7 +6,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client';
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client';
 import contribution from '../../lib/typert.remote-client.js';
-import styles from './client.css';
 
 export const inject = ['slots', 'remote'];
 type Request = (operation: string, input?: object) => Promise<any>;
@@ -114,7 +113,6 @@ function AudayPage({ request, loadLocale, subscribeLocale }: { request: Request;
     finally { setBusy(false); }
   };
   return <section className="auday" data-theme={theme} aria-label={t.title} aria-busy={busy}>
-    <style>{styles}</style>
     {!embedded && <header className="auday-intro"><h1>{t.title}</h1></header>}
     <label>{zh ? '语言' : 'Language'} <select aria-label={zh ? '语言' : 'Language'} value={language} onChange={e => { setLanguageChosen(true); setLanguage(e.target.value === 'zh' ? 'zh' : 'en'); setMessage(''); }}><option value="zh">中文</option><option value="en">English</option></select></label>
     <section className="auday-card" aria-label={t.connection}>
