@@ -9,7 +9,7 @@ import canonical from '../lib/typert.remote-client.js';
 
 const require = createRequire(import.meta.url);
 async function loadClient(language = 'en', embedded = false, dark = false, hostScheme = '', bodyDark = dark) {
-  let client, contribution;
+  let client, contribution, moduleMeta;
   const registrations = [], calls = [];
   runInNewContext(readFileSync(new URL('../dist/client.js', import.meta.url), 'utf8'), {
     URLSearchParams,
@@ -18,8 +18,9 @@ async function loadClient(language = 'en', embedded = false, dark = false, hostS
     matchMedia: () => ({ matches: dark }),
     window: {
       location: { hash: embedded ? '#kaitu-page=kaitu-auday&kaitu-embed=1' : '#kaitu-page=kaitu-auday' },
-      __ModuleLoader__: { load({ id, factory }) {
+      __ModuleLoader__: { load({ id, factory, meta }) {
         assert.equal(id, 'kaitu-auday');
+        moduleMeta = meta;
         client = factory(name => {
           assert.ok(['react', 'react/jsx-runtime'].includes(name), `Unexpected host module: ${name}`);
           return require(name);
@@ -39,11 +40,14 @@ async function loadClient(language = 'en', embedded = false, dark = false, hostS
     slots: { inject(_, callback) { callback(); }, register(meta, component) { registrations.push({ meta, component }); } },
   };
   await client.apply(ctx);
-  return { contribution, registrations, calls };
+  return { contribution, moduleMeta, registrations, calls };
 }
 
 test('bundled client resolves with only host React and preserves Typert input/result codecs', async () => {
-  const { contribution, registrations, calls } = await loadClient();
+  const { contribution, moduleMeta, registrations, calls } = await loadClient();
+  const stylesheets = moduleMeta?.().stylesheets;
+  assert.ok(stylesheets && stylesheets['adapters/dsh/client.css']);
+  assert.ok(stylesheets['adapters/dsh/client.css'].text().includes('.auday'));
   const actual = contribution.descriptors[0], expected = canonical.descriptors[0];
   assert.equal(actual.id, expected.id);
   for (const strict of [false, true]) {

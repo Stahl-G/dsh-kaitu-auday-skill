@@ -90,8 +90,16 @@ try {
   rmSync(analysis, { recursive: true, force: true });
 }
 
+const cssResult = await build({
+  entryPoints: ["adapters/dsh/client.css"],
+  bundle: false,
+  write: false,
+  minify: true,
+});
+const cssText = cssResult.outputFiles[0].text.trim();
+
 await build({ entryPoints: ["adapters/dsh/service.ts"], outfile: "dist/index.js", bundle: true,
-  platform: "node", target: "node24.9", format: "esm",
+  platform: "node", target: "node24.22.3", format: "esm",
   external: ["@deepseek-ai/cordis", "@deepseek-ai/dsh-typert-protocol"], legalComments: "eof" });
 await build({ entryPoints: ["adapters/dsh/client.tsx"], outfile: "dist/client.js", bundle: true,
   plugins: [{ name: "client-zod", setup(build) {
@@ -99,11 +107,10 @@ await build({ entryPoints: ["adapters/dsh/client.tsx"], outfile: "dist/client.js
       resolve(importer) === resolve(root, "lib/typert.remote-client.js")
         ? { path: resolve(root, "adapters/dsh/client-zod.ts") } : undefined);
   } }],
-  loader: { ".css": "text" },
   platform: "browser", format: "cjs", jsx: "automatic", target: "es2022", minify: true,
   external: ["react", "react/*", "@deepseek-ai/cordis"], legalComments: "eof",
   banner: { js: 'window.__ModuleLoader__.load({id:"kaitu-auday",factory:(require)=>{var module={exports:{}};var exports=module.exports;' },
-  footer: { js: "return module.exports;}});" } });
+  footer: { js: `return module.exports;},meta:()=>({stylesheets:{"adapters/dsh/client.css":{text:()=>${JSON.stringify(cssText)}}}})});` } });
 // Zod's generated function templates contain whitespace-only lines.
 const clientArtifact = resolve(root, "dist/client.js");
 writeFileSync(clientArtifact, readFileSync(clientArtifact, "utf8").replace(/^[\t ]+$/gm, ""));

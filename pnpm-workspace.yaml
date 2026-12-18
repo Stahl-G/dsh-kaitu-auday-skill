@@ -1,2 +1,4 @@
 allowBuilds:
   esbuild@0.28.2: true
+minimumReleaseAgeExclude:
+  - '@deepseek-ai/*'
